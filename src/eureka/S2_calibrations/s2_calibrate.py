@@ -1,9 +1,6 @@
 import inspect
-<<<<<<< HEAD
 import logging
-=======
 import os
->>>>>>> upstream
 import time as time_pkg
 from copy import deepcopy
 from functools import partial

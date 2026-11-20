@@ -38,14 +38,11 @@ from . import background as bg
 from . import bright2flux as b2f
 from . import optspex, plots_s3, source_pos
 from .s3_meta import S3MetaClass
-<<<<<<< HEAD
 from ..lib import logedit
 from ..lib import miri_calib
 from ..lib import manageevent as me
 from ..lib import util
 from ..lib import centerdriver, apphot
-=======
->>>>>>> upstream
 
 
 def reduce(eventlabel, ecf_path=None, s2_meta=None, input_meta=None):

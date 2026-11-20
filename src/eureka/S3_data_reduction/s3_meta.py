@@ -303,11 +303,6 @@ class S3MetaClass(MetaClass):
         self.all_orders = getattr(self, 'all_orders', self.orders)
         self.record_ypos = getattr(self, 'record_ypos', False)
         self.trace_offset = getattr(self, 'trace_offset', None)
-<<<<<<< HEAD
-        # When calibrated_spectra is True and cutoff is not None,
-        # flux values above the cutoff (in MJy/sr) will be set to zero.
-        self.cutoff = getattr(self, 'cutoff', None)
-=======
         self.xwindow = getattr(self, 'xwindow', [6, 2043])
         self.ywindow = getattr(self, 'ywindow', [0, -1])
 
@@ -320,7 +315,6 @@ class S3MetaClass(MetaClass):
             self.trace_yoffset = self.trace_offset
         else:
             self.trace_yoffset = getattr(self, 'trace_yoffset', None)
->>>>>>> upstream
 
         self.set_spectral_defaults()
 

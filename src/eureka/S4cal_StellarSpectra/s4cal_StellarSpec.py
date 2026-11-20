@@ -12,11 +12,8 @@ import scipy.interpolate as spi
 
 from ..lib import logedit, util
 from ..lib import manageevent as me
-<<<<<<< HEAD
 from ..lib import util, logedit
 from ..lib import miri_calib
-=======
->>>>>>> upstream
 from ..S3_data_reduction.sigrej import sigrej
 from ..version import version
 from .plots_s4cal import plot_stellarSpec, plot_whitelc
