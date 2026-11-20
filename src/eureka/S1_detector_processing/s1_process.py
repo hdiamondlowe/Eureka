@@ -1,18 +1,18 @@
 import os
 import logging
 import time as time_pkg
-import numpy as np
 from copy import deepcopy
+
+import numpy as np
 from astropy.io import fits
-
 from jwst.pipeline.calwebb_detector1 import Detector1Pipeline
-
-from .ramp_fitting import Eureka_RampFitStep
-from .superbias import Eureka_SuperBiasStep
-from .s1_meta import S1MetaClass
 
 from ..lib import logedit, util
 from ..lib import manageevent as me
+from .ramp_fitting import Eureka_RampFitStep
+from .rscd import Eureka_RscdStep
+from .s1_meta import S1MetaClass
+from .superbias import Eureka_SuperBiasStep
 
 
 def rampfitJWST(eventlabel, ecf_path=None, input_meta=None):
@@ -126,7 +126,7 @@ def rampfitJWST(eventlabel, ecf_path=None, input_meta=None):
     util.make_citations(meta, 1)
 
     # Save results
-    if not meta.testing_S1:
+    if meta.save_results:
         log.writelog('Saving Metadata')
         me.saveevent(meta, meta.outputdir+'S1_'+meta.eventlabel+"_Meta_Save",
                      save=[])
@@ -141,6 +141,12 @@ class EurekaS1Pipeline(Detector1Pipeline):
 
     This wrapper class allows non-standard changes to Stage 1 for Eureka!.
     '''
+
+    step_defs = {
+        **Detector1Pipeline.step_defs,
+        'rscd': Eureka_RscdStep,
+        'ramp_fit': Eureka_RampFitStep,
+    }
 
     def run_eurekaS1(self, filename, meta, log):
         '''Reduces uncal files from STScI into rateints files.
@@ -161,7 +167,7 @@ class EurekaS1Pipeline(Detector1Pipeline):
 
         # Reset suffix and assign whether to save the output directory
         self.suffix = None
-        self.save_results = (not meta.testing_S1)
+        self.save_results = meta.save_results
         self.output_dir = meta.outputdir
 
         # Instrument Non-Specific Steps
@@ -190,20 +196,9 @@ class EurekaS1Pipeline(Detector1Pipeline):
             if meta.custom_bias:
                 self.superbias.override_superbias = meta.superbias_file
         elif meta.inst in ['miri']:
-            if meta.remove_390hz:
-                # Need to apply these steps later to be able to remove 390 Hz
-                self.firstframe.skip = True
-                self.lastframe.skip = True
-            else:
-                self.firstframe.skip = meta.skip_firstframe
-                self.lastframe.skip = meta.skip_lastframe
-            self.reset.skip = meta.skip_reset
-            self.rscd.skip = meta.skip_rscd
-            self.emicorr.skip = meta.skip_emicorr
-            self.emicorr.algorithm = meta.emicorr_algorithm
+            self._configure_miri_steps(meta)
 
-        # Define ramp fitting procedure
-        self.ramp_fit = Eureka_RampFitStep()
+        # Configure the custom ramp fitting step constructed by the pipeline
         self.ramp_fit.algorithm = meta.ramp_fit_algorithm
         self.ramp_fit.maximum_cores = meta.maximum_cores
         self.ramp_fit.skip = meta.skip_ramp_fitting
@@ -242,3 +237,42 @@ class EurekaS1Pipeline(Detector1Pipeline):
             stpipe_logger.removeHandler(stpipe_handler)
 
         return
+
+    def _configure_miri_steps(self, meta):
+        """Configure the MIRI-specific detector-level pipeline steps.
+
+        The deprecated firstframe step is disabled because its functionality
+        is included in the JWST RSCD step. Eureka!'s RSCD group-count
+        overrides are transferred to the configured step. When 390 Hz noise
+        removal is requested, lastframe and RSCD are deferred until the custom
+        correction has used the unflagged ramp data.
+
+        Parameters
+        ----------
+        meta : eureka.lib.readECF.MetaClass
+            Stage 1 metadata containing the MIRI step skip flags, RSCD group
+            counts, and EMI-correction settings.
+
+        Returns
+        -------
+        None
+            This method configures pipeline step attributes in place.
+        """
+        # FirstFrameStep is deprecated in jwst 2.0 and its functionality is
+        # now included in RscdStep. Keep it disabled while it remains part of
+        # Detector1Pipeline.
+        if hasattr(self, 'firstframe'):
+            self.firstframe.skip = True
+
+        self.rscd.group_skip1 = meta.rscd_group_skip1
+        self.rscd.group_skip = meta.rscd_group_skip
+
+        # The 390 Hz correction needs access to all groups. Defer group
+        # flagging until after that correction is complete.
+        defer_group_flagging = meta.remove_390hz
+        self.lastframe.skip = meta.skip_lastframe or defer_group_flagging
+        self.rscd.skip = meta.skip_rscd or defer_group_flagging
+
+        self.reset.skip = meta.skip_reset
+        self.emicorr.skip = meta.skip_emicorr
+        self.emicorr.algorithm = meta.emicorr_algorithm

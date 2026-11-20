@@ -1,10 +1,9 @@
+import astraeus.xarrayIO as xrio
 import numpy as np
-
-import scipy.signal as sgn
 import scipy.ndimage as spn
+import scipy.signal as sgn
 
 from ..S3_data_reduction import background as bkg
-import astraeus.xarrayIO as xrio
 
 
 def GLBS(input_model, log, meta):
@@ -67,7 +66,7 @@ def GLBS(input_model, log, meta):
         if meta.inst == 'miri':
             meta.isrotate = 0
 
-        if meta.isplots_S1 == 4:
+        if meta.isplots_S1 >= 4:
             # Plot all groups
             isplots_S1 = meta.isplots_S1
         # Otherwise, only show plots for the last good group

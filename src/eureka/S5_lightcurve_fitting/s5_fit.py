@@ -1,18 +1,19 @@
-import numpy as np
 import os
 import time as time_pkg
-from glob import glob
 from copy import deepcopy
-import astraeus.xarrayIO as xrio
+from glob import glob
 
-from .s5_meta import S5MetaClass
+import astraeus.xarrayIO as xrio
+import numpy as np
+
+from ..lib import logedit, util
+from ..lib import manageevent as me
+from ..lib.readEPF import Parameters
+from ..lib.util import resolve_param_key
+from ..version import version
 from . import lightcurve
 from . import models as m
-from ..lib import manageevent as me
-from ..lib import util, logedit
-from ..lib.util import resolve_param_key
-from ..lib.readEPF import Parameters
-from ..version import version
+from .s5_meta import S5MetaClass
 
 
 def fitlc(eventlabel, ecf_path=None, s4_meta=None, input_meta=None):
@@ -64,6 +65,7 @@ def fitlc(eventlabel, ecf_path=None, s4_meta=None, input_meta=None):
 
     meta = S5MetaClass(**me.mergeevents(meta, s4_meta).__dict__)
     meta.set_defaults()
+    meta = me.filter_allapers_inputdir(meta)
 
     if meta.testing_S5:
         # Only fit a single channel while testing unless doing a shared fit,
@@ -75,17 +77,22 @@ def fitlc(eventlabel, ecf_path=None, s4_meta=None, input_meta=None):
         chanrng = meta.nspecchan
 
     # Create directories for Stage 5 outputs
+    # Cache the clean base dir since meta.outputdir_raw gets overwritten
+    # below each time meta.outputdir is set to a per-pair directory
+    base_outputdir_raw = meta.outputdir_raw
     meta.run_s5 = None
-    for spec_hw_val in meta.spec_hw_range:
-        for bg_hw_val in meta.bg_hw_range:
-            spec_hw_val, bg_hw_val = util.get_unexpanded_hws(
-                meta.expand, spec_hw_val, bg_hw_val)
-            meta.run_s5 = util.makedirectory(meta, 'S5', meta.run_s5,
-                                             ap=spec_hw_val,
-                                             bg=bg_hw_val)
+    for spec_hw_val, bg_hw_val in me.get_allapers_pairs(meta):
+        spec_hw_val, bg_hw_val = util.get_unexpanded_hws(
+            meta.expand, spec_hw_val, bg_hw_val)
+        meta.run_s5 = util.makedirectory(
+            meta, 'S5', meta.run_s5, ap=spec_hw_val, bg=bg_hw_val,
+            outputdir_raw=base_outputdir_raw)
 
+    allapers_pairs = me.get_allapers_pairs(meta)
     for spec_hw_val in meta.spec_hw_range:
         for bg_hw_val in meta.bg_hw_range:
+            if (spec_hw_val, bg_hw_val) not in allapers_pairs:
+                continue
 
             t0 = time_pkg.time()
 
@@ -150,9 +157,9 @@ def fitlc(eventlabel, ecf_path=None, s4_meta=None, input_meta=None):
                 meta.expand, spec_hw_val, bg_hw_val)
 
             # Get the directory for Stage 5 processing outputs
-            meta.outputdir = util.pathdirectory(meta, 'S5', meta.run_s5,
-                                                ap=spec_hw_val,
-                                                bg=bg_hw_val)
+            meta.outputdir = util.pathdirectory(
+                meta, 'S5', meta.run_s5, ap=spec_hw_val, bg=bg_hw_val,
+                outputdir_raw=base_outputdir_raw)
 
             # Copy existing S4 log file and resume log
             meta.s5_logname = meta.outputdir + 'S5_' + meta.eventlabel + ".log"
@@ -161,6 +168,7 @@ def fitlc(eventlabel, ecf_path=None, s4_meta=None, input_meta=None):
             log.writelog(f"Eureka! Version: {meta.version}", mute=True)
             log.writelog(f"Input directory: {meta.inputdir}")
             log.writelog(f"Output directory: {meta.outputdir}")
+            me.log_allapers_inputdir_glob(meta, log)
 
             # Copy ECF
             log.writelog('Copying S5 control file', mute=(not meta.verbose))
@@ -1327,10 +1335,18 @@ def make_longparamlist(meta, params, chanrng):
     order = {par: i for i, par in enumerate(params.dict.keys())}
 
     # Strip both _ch# and _wl# to get base names
+    def _base_order(base):
+        matches = [
+            idx for key, idx in order.items()
+            if key == base or key.startswith(f"{base}_ch")
+            or key.startswith(f"{base}_wl")
+        ]
+        return min(matches)
+
     paramtitles = sorted(
         np.unique([k.split("_ch")[0].split("_wl")[0]
                    for k in params.dict.keys()]),
-        key=order.get,
+        key=_base_order,
     )
 
     # Track whether the user defined any wavelength-specific variants
@@ -1446,11 +1462,14 @@ def load_specific_s4_meta_info(meta):
     eureka.lib.readECF.MetaClass
         The current metadata object with values from the old MetaClass.
     """
-    inputdir = os.sep.join(meta.inputdir.split(os.sep)[:-2]) + os.sep
     # Directory structure should not use expanded HW values
     spec_hw_val, bg_hw_val = util.get_unexpanded_hws(
         meta.expand, meta.spec_hw, meta.bg_hw)
-    inputdir += f'ap{spec_hw_val}_bg{bg_hw_val}'+os.sep
+    inputdir = me.get_allapers_specific_inputdir(
+        meta, meta.spec_hw, meta.bg_hw)
+    if inputdir is None:
+        inputdir = os.sep.join(meta.inputdir.split(os.sep)[:-2]) + os.sep
+        inputdir += f'ap{spec_hw_val}_bg{bg_hw_val}'+os.sep
     # Locate the old MetaClass savefile, and load new ECF into
     # that old MetaClass
     meta.inputdir = inputdir

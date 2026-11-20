@@ -1,13 +1,14 @@
-import numpy as np
-import matplotlib.pyplot as plt
 import copy
 import os
 
-from ..utils import COLORS
+import matplotlib.pyplot as plt
+import numpy as np
+
+from ...lib import plots
 from ...lib.readEPF import Parameters
 from ...lib.split_channels import split
-from ...lib import plots
 from ...lib.util import resolve_param_key
+from ..utils import COLORS
 
 
 class Model:
@@ -380,7 +381,7 @@ class Model:
             Whether or not this model is a shared model. Defaults to False.
         chan : int; optional
             The real channel id to render. `LightCurve.plot()` passes the
-+            correct value; this function now always respects it.
+            correct value; this function now always respects it.
         **kwargs : dict
             Additional parameters to pass to plot and self.eval().
         """
