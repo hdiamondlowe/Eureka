@@ -1,11 +1,8 @@
 import numpy as np
-<<<<<<< HEAD
 from scipy.optimize import minimize
 from . import imageedit as ie
-=======
 
 from ..S3_data_reduction import plots_s3
->>>>>>> upstream
 from . import gaussian as g
 from . import gaussian_min as gmin
 from . import imageedit as ie

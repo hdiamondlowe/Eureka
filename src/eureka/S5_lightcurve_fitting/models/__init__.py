@@ -1,11 +1,6 @@
-<<<<<<< HEAD
 from .Model import Model, CompositeModel
 from .AstroModel import AstroModel, PlanetParams, get_circular_eclipse_times
 from .BatmanModels import BatmanTransitModel, BatmanEclipseModel
-=======
-from .AstroModel import AstroModel, PlanetParams
-from .BatmanModels import BatmanEclipseModel, BatmanTransitModel
->>>>>>> upstream
 from .CatwomanModel import CatwomanTransitModel
 from .CentroidModel import CentroidModel
 from .CommonModeModel import CommonModeModel

@@ -56,7 +56,8 @@ def fitlc(eventlabel, ecf_path=None, s4_meta=None, input_meta=None):
         # Locate the old MetaClass savefile, and load new ECF into
         # that old MetaClass
         s4_meta, meta.inputdir, meta.inputdir_raw = \
-            me.findevent(meta, 'S4', allowFail=False)
+            me.findevent(meta, 'S4', allowFail=False,
+                         allow_different_eventlabel=True)
     else:
         # Running these stages sequentially, so can safely assume
         # the path hasn't changed
@@ -1474,7 +1475,8 @@ def load_specific_s4_meta_info(meta):
     # that old MetaClass
     meta.inputdir = inputdir
     s4_meta, meta.inputdir, meta.inputdir_raw = \
-        me.findevent(meta, 'S4', allowFail=False)
+        me.findevent(meta, 'S4', allowFail=False,
+                     allow_different_eventlabel=True)
     filename_S4_LCData = s4_meta.filename_S4_LCData
     # Merge S5 meta into old S4 meta
     meta = S5MetaClass(**me.mergeevents(meta, s4_meta).__dict__)

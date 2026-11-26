@@ -1,13 +1,10 @@
 import glob
-<<<<<<< HEAD
 import logging
 from contextlib import contextmanager
-=======
 import multiprocessing as mp
 import os
 
 import numpy as np
->>>>>>> upstream
 from astropy.io import fits
 from scipy.interpolate import griddata
 from scipy.ndimage import zoom

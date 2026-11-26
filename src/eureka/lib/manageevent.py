@@ -301,7 +301,7 @@ def updateevent(event, filename, add):
     return event
 
 
-def findevent(meta, stage, allowFail=False):
+def findevent(meta, stage, allowFail=False, allow_different_eventlabel=False):
     """Loads in an earlier stage meta file.
 
     Parameters
@@ -314,6 +314,9 @@ def findevent(meta, stage, allowFail=False):
         Whether to allow the code to find no previous stage metadata files
         (for S2, S3) or throw an error if no metadata files are found.
         Default is False.
+    allow_different_eventlabel : bool; optional
+        If no files match the current event label, search for metadata from
+        any event label in the input directory. Default is False.
 
     Returns
     -------
@@ -358,30 +361,23 @@ def findevent(meta, stage, allowFail=False):
     else:
         search_dirs = [meta.inputdir]
 
-    fnames = []
-<<<<<<< HEAD
-    for file_suffix in ['*Meta_Save.dat', '*SpecData.h5']:
-        newfnames = glob.glob(meta.inputdir+stage+'_'+file_suffix)
+    def search_metadata(eventlabel):
+        fnames = []
+        for file_suffix in ['*_Meta_Save.dat', '*SpecData.h5']:
+            for search_dir in search_dirs:
+                filename = stage + '_' + eventlabel + file_suffix
+                newfnames = glob.glob(os.path.join(search_dir, filename))
+                if len(newfnames) == 0:
+                    newfnames = glob.glob(
+                        os.path.join(search_dir, '**', filename),
+                        recursive=True)
+                fnames.extend(newfnames)
+        return fnames
 
-        if len(newfnames) == 0:
-            # There were no metadata files in that folder, so let's see if
-            # there are in children folders
-            newfnames = glob.glob(meta.inputdir+'**'+os.sep+stage+'_' +file_suffix, recursive=True)
-=======
-    for file_suffix in ['*_Meta_Save.dat', '*SpecData.h5']:
-        for search_dir in search_dirs:
-            newfnames = glob.glob(os.path.join(search_dir, stage + '_' +
-                                  meta.eventlabel + file_suffix))
-
-            if len(newfnames) == 0:
-                # There were no metadata files in that folder, so let's see if
-                # there are in children folders
-                newfnames = glob.glob(os.path.join(search_dir, '**', stage +
-                                      '_' + meta.eventlabel + file_suffix),
-                                      recursive=True)
->>>>>>> upstream
-
-            fnames.extend(newfnames)
+    fnames = search_metadata(meta.eventlabel)
+    used_different_label = not fnames and allow_different_eventlabel
+    if used_different_label:
+        fnames = search_metadata('')
 
     if len(fnames) == 0 and allowFail:
         # We're running an early enough stage that we don't need to find a
@@ -394,7 +390,7 @@ def findevent(meta, stage, allowFail=False):
         # There were no metafiles in the inputdir or its children - raise an
         # error and give a helpful message
         raise AssertionError(f'Unable to find an output metadata file'
-                             f' of kind {file_suffix} from Eureka!\'s {stage}'
+                             f' of kind *SpecData.h5 from Eureka!\'s {stage}'
                              f' in the folder:\n"{meta.inputdir}"')
     elif len(fnames) > 1:
         # get the folder with the latest modified time
@@ -413,15 +409,19 @@ def findevent(meta, stage, allowFail=False):
                   f'folder for the metadata file.')
 
         # Prefer Meta_Save if present to support older runs
-        fnames = glob.glob(folder+stage+'_'+'*_Meta_Save.dat')
-
-        if len(fnames) == 0:
-            # Otherwise, use the SpecData file
-            fnames = glob.glob(folder+stage+'_'+'*SpecData.h5')
-        fname = fnames[0]
+        folder_fnames = [fname for fname in fnames
+                         if os.path.dirname(fname) == folder.rstrip(os.sep)]
+        meta_fnames = [fname for fname in folder_fnames
+                       if fname.endswith('_Meta_Save.dat')]
+        fname = sorted(meta_fnames or folder_fnames)[0]
     else:
         # There was only the one save file found
         fname = fnames[0]
+
+    if used_different_label:
+        print(f'WARNING: No {stage} metadata matched event label '
+              f'"{meta.eventlabel}". Using metadata with a different '
+              f'event label: {fname}')
 
     # Load old savefile
     old_meta = loadevent(fname)

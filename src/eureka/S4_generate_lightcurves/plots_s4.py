@@ -178,7 +178,6 @@ def binned_background(meta, log, lc, i, white=False):
     else:
         plt.errorbar(lc.time.values-time_modifier, norm_bgdata, norm_bgerr,
                      fmt='o', color=f'C{i}', mec=f'C{i}', alpha=0.2)
-<<<<<<< HEAD
 
         nbins = int(len(lc.time.values)/100)
         binned_time_bg = util.binData_time(lc.time.values, lc.time.values, nbin=nbins)
@@ -187,14 +186,9 @@ def binned_background(meta, log, lc, i, white=False):
         plt.errorbar(binned_time_bg-time_modifier, binned_flux_bg, yerr=binned_unc_bg, fmt='o', markersize=3, color=f'C{i}', markeredgecolor='k', ecolor='k', elinewidth=2, zorder=1000) # this is bad and hard-coded; will need to modify for spectral case
 
         
-        mad = util.get_mad_1d(norm_bgdata)
-        meta.mad_s4_binned_bg.append(mad)
-        plt.text(0.05, 0.1, f"MAD = {np.round(mad).astype(int)} ppm",
-=======
         maed = util.get_maed_1d(norm_bgdata)
         meta.maed_s4_binned_bg.append(maed)
         plt.text(0.05, 0.1, f"MAED = {np.round(maed).astype(int)} ppm",
->>>>>>> upstream
                  transform=ax.transAxes, color='k')
     plt.ylabel('Normalized Background')
     time_units = lc.data.attrs['time_units']

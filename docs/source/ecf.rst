@@ -1506,6 +1506,7 @@ If True, plots will automatically be closed rather than popping up on the screen
 topdir + inputdir
 '''''''''''''''''
 The path to the directory containing the Stage 4 JWST data. Directories containing spaces should be enclosed in quotation marks.
+Stage 5 first searches for Stage 4 metadata matching its event label. If none is found, it searches for any Stage 4 event label in this directory and warns which metadata file it selected. Use a specific Stage 4 run directory to avoid selecting an unintended run.
 
 
 topdir + inputdirlist

@@ -1,12 +1,16 @@
 import os
 import sys
 
+import astraeus.xarrayIO as xrio
 import pytest
+import xarray as xr
 
 sys.path.insert(0, '..'+os.sep+'src'+os.sep)
 from eureka.lib import manageevent as me
 from eureka.lib.readECF import MetaClass
 from eureka.S4_generate_lightcurves.s4_meta import S4MetaClass
+from eureka.S5_lightcurve_fitting.s5_fit import load_specific_s4_meta_info
+from eureka.S5_lightcurve_fitting.s5_meta import S5MetaClass
 
 EVENTLABEL = 'testevent'
 
@@ -147,3 +151,99 @@ def test_glob_inputdir_without_allapers_uses_existing_findevent_behavior(
     assert not hasattr(meta, 'allapers_inputdir_candidates')
     assert s3_meta.spec_hw == 5
     assert s3_meta.bg_hw == 7
+
+
+@pytest.mark.parametrize('inputdir', [
+    'Stage4',
+    'Stage4/S4_*_run*/ap5_bg*',
+])
+@pytest.mark.parametrize('save_format', ['pickle', 'hdf5'])
+@pytest.mark.parametrize('trailing_separator', [False, True])
+def test_findevent_accepts_different_previous_label(
+        tmp_path, inputdir, save_format, trailing_separator, capsys):
+    folder = tmp_path / 'Stage4' / 'S4_2026-01-01_visit06_run1' / 'ap5_bg7'
+    folder.mkdir(parents=True)
+    if save_format == 'pickle':
+        filename = 'S4_visit06_Meta_Save.dat'
+        me.saveevent(MetaClass(eventlabel='visit06'),
+                     str(folder / 'S4_visit06_Meta_Save'))
+    else:
+        filename = 'S4_visit06_ap5_bg7_SpecData.h5'
+        data = xr.Dataset(attrs=dict(eventlabel='visit06',
+                                     data_format='eureka'))
+        assert xrio.writeXR(str(folder / filename), data)
+    meta = _make_current_meta(tmp_path, inputdir)
+    meta.eventlabel = 'visit06_visit07'
+    if not trailing_separator:
+        meta.inputdir = meta.inputdir.rstrip(os.sep)
+
+    loaded, path, _ = me.findevent(
+        meta, 'S4', allow_different_eventlabel=True)
+
+    assert loaded.eventlabel == 'visit06'
+    assert meta.eventlabel == 'visit06_visit07'
+    assert path == str(folder) + os.sep
+    assert filename in capsys.readouterr().out
+
+
+def test_findevent_prefers_matching_label_and_remains_strict_by_default(
+        tmp_path):
+    folder = tmp_path / 'Stage4'
+    folder.mkdir()
+    for label in ('visit06', 'visit06_visit07'):
+        me.saveevent(MetaClass(eventlabel=label),
+                     str(folder / f'S4_{label}_Meta_Save'))
+    meta = _make_current_meta(tmp_path, 'Stage4')
+    meta.eventlabel = 'visit06_visit07'
+
+    loaded, _, _ = me.findevent(meta, 'S4',
+                                allow_different_eventlabel=True)
+    assert loaded.eventlabel == 'visit06_visit07'
+
+    meta.eventlabel = 'missing'
+    with pytest.raises(AssertionError, match='Unable to find'):
+        me.findevent(meta, 'S4')
+
+
+def test_findevent_matching_hdf5_is_not_replaced_by_unrelated_pickle(
+        tmp_path, capsys):
+    folder = tmp_path / 'Stage4'
+    folder.mkdir()
+    me.saveevent(MetaClass(eventlabel='visit06'),
+                 str(folder / 'S4_visit06_Meta_Save'))
+    for ap in (4, 5):
+        data = xr.Dataset(attrs=dict(eventlabel='visit06_visit07',
+                                     data_format='eureka'))
+        assert xrio.writeXR(
+            str(folder / f'S4_visit06_visit07_ap{ap}_bg7_SpecData.h5'),
+            data)
+    meta = _make_current_meta(tmp_path, 'Stage4')
+    meta.eventlabel = 'visit06_visit07'
+
+    loaded, _, _ = me.findevent(
+        meta, 'S4', allow_different_eventlabel=True)
+
+    assert loaded.eventlabel == 'visit06_visit07'
+    assert 'different event label' not in capsys.readouterr().out
+
+
+def test_s5_aperture_reload_preserves_joint_label_and_uses_new_lc(tmp_path):
+    run = tmp_path / 'Stage4' / 'S4_2026-01-01_visit06_run1'
+    filenames = {}
+    for ap in (4, 5):
+        folder = run / f'ap{ap}_bg7'
+        folder.mkdir(parents=True)
+        filenames[ap] = str(folder / f'S4_visit06_ap{ap}_bg7_LCData.h5')
+        old_meta = MetaClass(eventlabel='visit06', spec_hw=ap, bg_hw=7,
+                             filename_S4_LCData=filenames[ap])
+        me.saveevent(old_meta, str(folder / 'S4_visit06_Meta_Save'))
+    meta = S5MetaClass(eventlabel='visit06_visit07', expand=1,
+                       topdir=_topdir(tmp_path), spec_hw=5, bg_hw=7,
+                       inputdir=str(run / 'ap4_bg7') + os.sep,
+                       filename_S4_LCData=filenames[4])
+
+    loaded = load_specific_s4_meta_info(meta)
+
+    assert loaded.eventlabel == 'visit06_visit07'
+    assert loaded.filename_S4_LCData == filenames[5]
+    assert loaded.inputdir == str(run / 'ap5_bg7') + os.sep
